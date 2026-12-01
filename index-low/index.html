@@ -204,7 +204,6 @@
     const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
     const MATRIX_DAYS = 30;
     const LIVE_INTERVAL = 30000;
-    const IDLE_INTERVAL = 300000;
     const state = { rows: {}, dates: [], selected: "", loading: false, error: "", updated: null, timer: null };
 
     const $ = (id) => document.getElementById(id);
@@ -320,9 +319,9 @@
       if (latest === now.date && inTradingSession(now)) {
         label = "盘中实时"; interval = "每 30 秒自动刷新"; dot.className = "dot-live live";
       } else if (latest === now.date) {
-        label = "今日已收盘"; interval = "每 5 分钟自动刷新"; dot.className = "dot-live closed";
+        label = "今日已收盘"; interval = "已停止自动刷新"; dot.className = "dot-live closed";
       } else {
-        label = "非交易日"; interval = "展示最近交易日"; dot.className = "dot-live closed";
+        label = "非交易日"; interval = "已停止自动刷新"; dot.className = "dot-live closed";
       }
       const viewing = state.selected !== latest ? ` · 正在查看 ${state.selected}` : "";
       el.innerHTML = `<b>${label}</b> · ${interval}${viewing} · 更新于 ${lastClock()}`;
@@ -483,12 +482,26 @@
       }
     }
 
+    function nextSessionDelay(now) {
+      const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      const current = weekdays.indexOf(now.weekday);
+      const minutes = now.minutes + now.second / 60;
+      if (current >= 1 && current <= 5) {
+        for (const open of [570, 780]) if (minutes < open) return (open - minutes) * 60000;
+      }
+      for (let offset = 1; offset <= 7; offset++) {
+        const weekday = (current + offset) % 7;
+        if (weekday >= 1 && weekday <= 5) return (offset * 24 * 60 + 570 - minutes) * 60000;
+      }
+      return 24 * 3600000;
+    }
+
     function schedule() {
       clearTimeout(state.timer);
       const now = shanghaiNow();
       const latest = state.dates[state.dates.length - 1];
       const live = latest === now.date && inTradingSession(now);
-      state.timer = setTimeout(loadData, live ? LIVE_INTERVAL : IDLE_INTERVAL);
+      state.timer = setTimeout(loadData, live ? LIVE_INTERVAL : nextSessionDelay(now));
     }
 
     $("date-select").addEventListener("change", (event) => selectDate(event.target.value));
@@ -506,11 +519,11 @@
         clearTimeout(state.timer);
         return;
       }
+      if (!state.updated) { loadData(); return; }
       const now = shanghaiNow();
       const latest = state.dates[state.dates.length - 1];
-      const interval = latest === now.date && inTradingSession(now) ? LIVE_INTERVAL : IDLE_INTERVAL;
-      const stale = !state.updated || Date.now() - state.updated.getTime() > interval;
-      if (stale) loadData();
+      const live = latest === now.date && inTradingSession(now);
+      if (live && Date.now() - state.updated.getTime() > LIVE_INTERVAL) loadData();
       else schedule();
     });
 
