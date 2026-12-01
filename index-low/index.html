@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="上证指数、深证成指、创业板指、科创综指逐日是否创近 3 日新低，盘中实时刷新">
+  <meta name="theme-color" content="#f6f5ef">
+  <title>指数三日新低 · Yuanhui</title>
+  <style>
+    :root { color-scheme: light; --ink:#1d2924; --muted:#748078; --line:#e2e5dc; --green:#2e5b46; --paper:#f6f5ef; --panel:#fffefa; --hot:#bf5a3b; --hot-soft:#f8e3da; --cool:#e9efe6; }
+    * { box-sizing: border-box; }
+    body { margin:0; color:var(--ink); background:var(--paper); font:15px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-font-smoothing:antialiased; }
+    a { color:inherit; }
+    a:focus-visible, button:focus-visible, select:focus-visible, summary:focus-visible { outline:3px solid #d47949; outline-offset:3px; }
+    .wrap { width:min(1120px, calc(100% - 48px)); margin:auto; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:20px; min-height:84px; border-bottom:1px solid var(--line); }
+    .brand { display:flex; align-items:center; gap:10px; font-size:15px; font-weight:750; text-decoration:none; }
+    .mark { display:grid; width:35px; height:35px; place-items:center; border-radius:50%; color:#fff; background:var(--ink); font:italic 19px Georgia, serif; }
+    .back { color:#657369; font-size:13px; text-decoration:none; }
+    .back:hover { color:var(--hot); }
+    main { padding:44px 0 64px; }
+    .intro { margin-bottom:8px; }
+    .eyebrow { margin:0 0 6px; color:var(--green); font-size:11px; font-weight:700; letter-spacing:.14em; }
+    h1 { margin:0; font-size:clamp(29px,4vw,40px); letter-spacing:-.05em; line-height:1.2; }
+    .sub { margin:9px 0 0; color:var(--muted); font-size:13px; }
+    .rule { margin:16px 0 18px; padding:11px 15px; border:1px solid var(--line); border-radius:12px; background:#fbfbf6; color:#5c6b61; font-size:12px; line-height:1.7; }
+    .panel { margin-bottom:16px; padding:22px 24px; border:1px solid var(--line); border-radius:16px; background:var(--panel); }
+    .section-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:6px 14px; margin-bottom:8px; }
+    h2 { margin:0; font-size:18px; letter-spacing:-.03em; }
+    .subtle { color:var(--muted); font-size:12px; }
+    .note { margin:16px 0 0; color:var(--muted); font-size:12px; line-height:1.7; }
+    button { font:inherit; }
+
+    .toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px 22px; padding:16px 20px; }
+    .date-wrap { display:flex; flex-direction:column; gap:6px; }
+    .date-wrap label { color:#52695a; font-size:11px; font-weight:700; letter-spacing:.04em; }
+    .date-nav { display:flex; align-items:center; gap:6px; }
+    .date-nav select { min-height:38px; padding:6px 10px; border:1px solid #d5ddd3; border-radius:8px; background:#fbfcf8; color:var(--ink); font:inherit; font-size:13px; }
+    .icon-btn { width:37px; height:37px; border:1px solid #d5ddd3; border-radius:8px; background:#fff; color:var(--ink); font-size:17px; line-height:1; cursor:pointer; }
+    .icon-btn:hover { border-color:#9eb4a3; color:var(--green); }
+    .icon-btn:disabled { opacity:.45; cursor:default; }
+    .ghost { flex:none; min-height:37px; padding:0 14px; border:1px solid #d5ddd3; border-radius:8px; background:#fff; color:var(--ink); font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer; }
+    .ghost:hover { border-color:#9eb4a3; color:var(--green); }
+    .ghost:disabled { opacity:.6; cursor:wait; }
+    .refresh-line { display:flex; align-items:center; gap:9px; color:var(--muted); font-size:12px; }
+    .refresh-line b { color:var(--ink); }
+    .dot-live { width:8px; height:8px; flex:none; border-radius:50%; background:#9aa69c; }
+    .dot-live.live { background:#2e9e6b; animation:pulse 1.6s infinite; }
+    .dot-live.error { background:var(--hot); }
+    .dot-live.closed { background:#9aa69c; }
+    @keyframes pulse { 0%{box-shadow:0 0 0 0 #2e9e6b55} 70%{box-shadow:0 0 0 7px #2e9e6b00} 100%{box-shadow:0 0 0 0 #2e9e6b00} }
+
+    .cards { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; margin-bottom:16px; }
+    .card { display:flex; flex-direction:column; gap:12px; padding:18px; border:1px solid var(--line); border-radius:16px; background:var(--panel); }
+    .card.is-hit { border-color:#e6c0b0; box-shadow:inset 0 0 0 1px #f2dbd1; }
+    .card-head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+    .card-name { display:block; font-size:15px; font-weight:750; letter-spacing:-.01em; }
+    .card-code { display:block; margin-top:1px; color:var(--muted); font-size:10px; letter-spacing:.03em; }
+    .badge { flex:none; padding:4px 9px; border:1px solid transparent; border-radius:999px; font-size:11px; font-weight:750; white-space:nowrap; }
+    .badge.hit { color:#a2402a; background:var(--hot-soft); border-color:#ecc4b5; }
+    .badge.safe { color:#2e5b46; background:#e9f1e8; border-color:#c9ddcc; }
+    .badge.na { color:#8a938b; background:#f0f1ec; border-color:#e0e2d9; }
+    .card-price { display:flex; align-items:baseline; gap:8px; }
+    .card-price b { font-size:24px; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+    .card-price span { font-size:12px; font-weight:700; }
+    .up { color:#bf4b34; }
+    .down { color:#1f7a4d; }
+    .m-rows { display:flex; flex-direction:column; gap:5px; font-size:12px; }
+    .m-row { display:flex; align-items:center; gap:8px; }
+    .m-k { width:28px; flex:none; color:var(--muted); }
+    .m-row b { font-variant-numeric:tabular-nums; }
+    .m-prior { flex:1; color:var(--muted); font-size:11px; }
+    .tag { flex:none; padding:1px 7px; border-radius:999px; color:#7c8a7e; background:#eef0ea; font-size:10px; font-weight:700; }
+    .tag.on { color:#a2402a; background:var(--hot-soft); }
+    .spark { width:100%; height:42px; margin-top:-2px; }
+    .loading-box { grid-column:1/-1; display:grid; place-items:center; min-height:170px; padding:24px; border:1px dashed var(--line); border-radius:16px; color:var(--muted); font-size:13px; text-align:center; }
+
+    .matrix-scroll { overflow-x:auto; padding-bottom:4px; }
+    .matrix { border-collapse:separate; border-spacing:3px; }
+    .matrix th { color:var(--muted); font-weight:600; }
+    .matrix thead th { padding:2px 0 5px; font-size:9px; font-variant-numeric:tabular-nums; }
+    .matrix thead th.sel { border-radius:4px; color:var(--ink); }
+    .matrix th.name, .matrix th.corner { position:sticky; left:0; z-index:2; padding-right:10px; background:var(--panel); color:var(--ink); font-size:11px; font-weight:700; text-align:left; white-space:nowrap; }
+    .matrix td { width:30px; min-width:30px; height:26px; border-radius:6px; text-align:center; font-size:12px; font-weight:800; line-height:1; cursor:pointer; transition:transform .08s ease; }
+    .matrix td:hover { transform:translateY(-1px); }
+    .matrix td.hit { color:#fff; background:#d07a5a; }
+    .matrix td.safe { background:var(--cool); }
+    .matrix td.na { background:transparent; cursor:default; }
+    .matrix td.sel, .matrix th.sel { outline:2px solid var(--green); outline-offset:1px; }
+    .legend { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin-top:14px; color:var(--muted); font-size:11px; }
+    .legend span { display:inline-flex; align-items:center; gap:6px; }
+    .sw { width:14px; height:14px; border-radius:4px; }
+    .sw.hit { background:#d07a5a; }
+    .sw.safe { background:var(--cool); border:1px solid #dbe3d6; }
+
+    .table-scroll { overflow-x:auto; }
+    table.detail { width:100%; border-collapse:collapse; font-size:12px; white-space:nowrap; }
+    table.detail th, table.detail td { padding:9px 10px; border-bottom:1px solid #edf0e9; text-align:right; font-variant-numeric:tabular-nums; }
+    table.detail thead th { color:var(--muted); font-size:11px; font-weight:600; }
+    table.detail th:first-child, table.detail td:first-child { text-align:left; }
+    table.detail tbody th { font-weight:700; }
+    .v-hit { color:#a2402a; font-weight:800; }
+    .v-safe { color:#5c6f60; }
+
+    footer { padding:22px 0 32px; border-top:1px solid var(--line); color:#a0a69e; font-size:11px; }
+    [hidden] { display:none !important; }
+
+    @media (max-width:900px) { .cards { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+    @media (max-width:600px) {
+      .wrap { width:calc(100% - 32px); }
+      header { min-height:72px; }
+      main { padding:32px 0 48px; }
+      .panel { padding:18px 16px; }
+      .cards { grid-template-columns:1fr; }
+      .toolbar { align-items:stretch; }
+      .refresh-line { justify-content:space-between; }
+    }
+    @media (prefers-reduced-motion: reduce) { .dot-live.live { animation:none; } .matrix td { transition:none; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="/"><span class="mark" aria-hidden="true">y</span>yuanhui.</a>
+      <a class="back" href="/">← 返回主页</a>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <p class="eyebrow">INDEX · 3-DAY LOW</p>
+          <h1>指数三日新低</h1>
+          <p class="sub">上证指数 · 深证成指 · 创业板指 · 科创综指，逐日判断是否创近 3 个交易日新低。</p>
+        </div>
+      </div>
+      <p class="rule">判定规则：以每个交易日为节点，与其前两个交易日共 3 天比较。当日收盘价低于前两日收盘低点即记为「创 3 日新低」；最低价口径同理。盘中按最新价实时计算。</p>
+
+      <section class="panel toolbar" aria-label="数据控制">
+        <div class="date-wrap">
+          <label for="date-select">选择交易日</label>
+          <div class="date-nav">
+            <button type="button" id="prev-day" class="icon-btn" aria-label="前一交易日">‹</button>
+            <select id="date-select" disabled></select>
+            <button type="button" id="next-day" class="icon-btn" aria-label="后一交易日">›</button>
+            <button type="button" id="latest-btn" class="ghost">回到最新</button>
+          </div>
+        </div>
+        <div class="refresh-line">
+          <span id="live-dot" class="dot-live"></span>
+          <span id="refresh-status">正在获取行情…</span>
+          <button type="button" id="refresh-btn" class="ghost">刷新</button>
+        </div>
+      </section>
+
+      <section id="cards" class="cards" aria-live="polite">
+        <div class="loading-box">正在获取 4 个指数的日线行情…</div>
+      </section>
+
+      <section class="panel" aria-labelledby="matrix-title">
+        <div class="section-head">
+          <h2 id="matrix-title">近期新低矩阵</h2>
+          <span class="subtle">最近 30 个交易日 · 红色 ↓ 表示当日创 3 日新低</span>
+        </div>
+        <div class="matrix-scroll">
+          <table id="matrix" class="matrix" aria-label="各指数逐日是否创 3 日新低"></table>
+        </div>
+        <div class="legend">
+          <span><i class="sw hit"></i>创 3 日新低</span>
+          <span><i class="sw safe"></i>未创新低</span>
+          <span>点击任意方格可切换到该交易日</span>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="detail-title">
+        <div class="section-head">
+          <h2 id="detail-title">当日明细</h2>
+          <span id="detail-sub" class="subtle">按收盘价与最低价两种口径</span>
+        </div>
+        <div class="table-scroll">
+          <table class="detail">
+            <thead>
+              <tr>
+                <th>指数</th><th>收盘</th><th>涨跌</th><th>前 2 日收盘低</th><th>收盘新低</th><th>最低</th><th>前 2 日最低低</th><th>最低新低</th>
+              </tr>
+            </thead>
+            <tbody id="detail-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <p class="note">数据来源：东方财富指数日 K 线（000001 上证指数、399001 深证成指、399006 创业板指、000680 科创综指）。盘中为最新价快照，行情可能延迟，仅供参考。</p>
+    </main>
+    <footer>© Yuanhui</footer>
+  </div>
+
+  <script>
+    const API = "https://push2his.eastmoney.com/api/qt/stock/kline/get";
+    const UT = "7eea3edcaed734bea9cbfc24409ed989";
+    const INDICES = [
+      { key: "sh", name: "上证指数", short: "上证", code: "000001.SH", secid: "1.000001" },
+      { key: "sz", name: "深证成指", short: "深成", code: "399001.SZ", secid: "0.399001" },
+      { key: "cyb", name: "创业板指", short: "创业板", code: "399006.SZ", secid: "0.399006" },
+      { key: "kc", name: "科创综指", short: "科创综", code: "000680.SH", secid: "1.000680" }
+    ];
+    const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+    const MATRIX_DAYS = 30;
+    const LIVE_INTERVAL = 30000;
+    const IDLE_INTERVAL = 300000;
+    const state = { rows: {}, dates: [], selected: "", loading: false, error: "", updated: null, timer: null };
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const px = (value) => (Number.isFinite(value) ? value.toFixed(2) : "—");
+
+    function shanghaiNow() {
+      const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", weekday: "short", hour12: false }).formatToParts(new Date());
+      const get = (type) => parts.find((part) => part.type === type)?.value;
+      return { date: `${get("year")}-${get("month")}-${get("day")}`, minutes: +get("hour") * 60 + +get("minute"), second: +get("second"), weekday: get("weekday") };
+    }
+
+    function inTradingSession(now) {
+      const workday = ["Mon", "Tue", "Wed", "Thu", "Fri"].includes(now.weekday);
+      return workday && ((now.minutes >= 570 && now.minutes <= 690) || (now.minutes >= 780 && now.minutes <= 900));
+    }
+
+    function lastClock() {
+      if (!state.updated) return "—";
+      return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(state.updated);
+    }
+
+    function weekdayOf(date) {
+      return WEEKDAYS[new Date(date + "T00:00:00Z").getUTCDay()];
+    }
+
+    function beginParam() {
+      const date = new Date(Date.now() - 150 * 86400000);
+      return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(date).replace(/-/g, "");
+    }
+
+    async function fetchIndex(index) {
+      const params = new URLSearchParams({
+        secid: index.secid, klt: "101", fqt: "0", beg: beginParam(), end: "20500101",
+        fields1: "f1,f2,f3,f4,f5,f6", fields2: "f51,f52,f53,f54,f55,f56,f57", ut: UT, _: String(Date.now())
+      });
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      try {
+        const res = await fetch(`${API}?${params}`, { cache: "no-store", signal: controller.signal });
+        if (!res.ok) throw new Error(`${index.name} 行情接口返回 ${res.status}`);
+        const json = await res.json();
+        const data = json && json.data;
+        if (!data || !Array.isArray(data.klines) || !data.klines.length) throw new Error(`${index.name} 暂无行情数据`);
+        return data.klines.map((line) => {
+          const parts = String(line).split(",");
+          return { date: parts[0], open: +parts[1], close: +parts[2], high: +parts[3], low: +parts[4] };
+        }).filter((row) => row.date && Number.isFinite(row.close) && Number.isFinite(row.low));
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    async function fetchIndexWithRetry(index) {
+      let lastError;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          return await fetchIndex(index);
+        } catch (error) {
+          lastError = error;
+          if (error.name === "AbortError" && attempt === 2) break;
+          await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+        }
+      }
+      throw lastError;
+    }
+
+    function lowStatus(rows, idx) {
+      if (idx < 2) return null;
+      const closeCur = rows[idx].close;
+      const closePrior = Math.min(rows[idx - 1].close, rows[idx - 2].close);
+      const lowCur = rows[idx].low;
+      const lowPrior = Math.min(rows[idx - 1].low, rows[idx - 2].low);
+      return { closeLow: closeCur < closePrior, closeCur, closePrior, lowestLow: lowCur < lowPrior, lowCur, lowPrior };
+    }
+
+    function verdict(isLow) {
+      return isLow ? '<span class="v-hit">是</span>' : '<span class="v-safe">否</span>';
+    }
+
+    function sparkline(rows, idx, isLow) {
+      const start = Math.max(0, idx - 11);
+      const slice = rows.slice(start, idx + 1);
+      if (slice.length < 2) return "";
+      const values = slice.map((row) => row.close);
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const span = max - min || 1;
+      const W = 150, H = 44, pad = 5;
+      const points = values.map((value, i) => [pad + (i * (W - pad * 2)) / (values.length - 1), pad + (1 - (value - min) / span) * (H - pad * 2)]);
+      const path = points.map((point, i) => `${i ? "L" : "M"}${point[0].toFixed(1)},${point[1].toFixed(1)}`).join(" ");
+      const last = points[points.length - 1];
+      const color = isLow ? "#bf5a3b" : "#5d8970";
+      return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${last[0]}" cy="${last[1]}" r="2.2" fill="${color}"/></svg>`;
+    }
+
+    function renderStatus() {
+      const el = $("refresh-status");
+      const dot = $("live-dot");
+      if (state.error) {
+        dot.className = "dot-live error";
+        el.innerHTML = `<b>${esc(state.error)}</b>${state.updated ? ` · 上次更新 ${lastClock()}` : ""}`;
+        return;
+      }
+      if (!state.dates.length) {
+        dot.className = "dot-live";
+        el.textContent = "正在获取行情…";
+        return;
+      }
+      const now = shanghaiNow();
+      const latest = state.dates[state.dates.length - 1];
+      let label, interval;
+      if (latest === now.date && inTradingSession(now)) {
+        label = "盘中实时"; interval = "每 30 秒自动刷新"; dot.className = "dot-live live";
+      } else if (latest === now.date) {
+        label = "今日已收盘"; interval = "每 5 分钟自动刷新"; dot.className = "dot-live closed";
+      } else {
+        label = "非交易日"; interval = "展示最近交易日"; dot.className = "dot-live closed";
+      }
+      const viewing = state.selected !== latest ? ` · 正在查看 ${state.selected}` : "";
+      el.innerHTML = `<b>${label}</b> · ${interval}${viewing} · 更新于 ${lastClock()}`;
+    }
+
+    function renderDateSelect() {
+      const select = $("date-select");
+      select.innerHTML = [...state.dates].reverse().map((date) => `<option value="${date}">${date} ${weekdayOf(date)}</option>`).join("");
+      select.value = state.selected;
+      select.disabled = !state.dates.length;
+      const idx = state.dates.indexOf(state.selected);
+      $("prev-day").disabled = idx <= 0;
+      $("next-day").disabled = idx < 0 || idx >= state.dates.length - 1;
+      $("latest-btn").disabled = idx === state.dates.length - 1;
+    }
+
+    function renderCards() {
+      const wrap = $("cards");
+      const idx = state.dates.indexOf(state.selected);
+      if (idx < 0) return;
+      wrap.innerHTML = INDICES.map((index) => {
+        const rows = state.rows[index.key];
+        const row = rows[idx];
+        const prevClose = idx > 0 ? rows[idx - 1].close : null;
+        const pct = prevClose ? ((row.close - prevClose) / prevClose) * 100 : null;
+        const pctText = pct == null ? "" : `<span class="${pct >= 0 ? "up" : "down"}">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</span>`;
+        const status = lowStatus(rows, idx);
+        const badge = !status
+          ? '<span class="badge na">数据不足</span>'
+          : status.closeLow
+            ? '<span class="badge hit">创 3 日新低</span>'
+            : '<span class="badge safe">未创新低</span>';
+        const rowsHtml = !status ? "" : `
+          <div class="m-row"><span class="m-k">收盘</span><b>${px(row.close)}</b><span class="m-prior">前2低 ${px(status.closePrior)}</span><span class="tag ${status.closeLow ? "on" : ""}">${status.closeLow ? "新低" : "未破"}</span></div>
+          <div class="m-row"><span class="m-k">最低</span><b>${px(row.low)}</b><span class="m-prior">前2低 ${px(status.lowPrior)}</span><span class="tag ${status.lowestLow ? "on" : ""}">${status.lowestLow ? "新低" : "未破"}</span></div>`;
+        return `<article class="card ${status && status.closeLow ? "is-hit" : ""}">
+          <div class="card-head">
+            <div><span class="card-name">${index.name}</span><span class="card-code">${index.code}</span></div>
+            ${badge}
+          </div>
+          <div class="card-price"><b>${px(row.close)}</b>${pctText}</div>
+          <div class="m-rows">${rowsHtml}</div>
+          ${sparkline(rows, idx, status ? status.closeLow : false)}
+        </article>`;
+      }).join("");
+    }
+
+    function renderMatrix() {
+      const table = $("matrix");
+      if (!state.dates.length) { table.innerHTML = ""; return; }
+      const start = Math.max(0, state.dates.length - MATRIX_DAYS);
+      const dates = state.dates.slice(start);
+      const head = `<thead><tr><th class="corner"></th>${dates.map((date) => `<th class="${date === state.selected ? "sel" : ""}">${date.slice(5)}</th>`).join("")}</tr></thead>`;
+      const body = INDICES.map((index) => {
+        const rows = state.rows[index.key];
+        const cells = dates.map((date, i) => {
+          const idx = start + i;
+          const status = lowStatus(rows, idx);
+          const selectedClass = date === state.selected ? " sel" : "";
+          if (!status) return `<td class="na${selectedClass}" data-date="${date}" title="${date} · 数据不足"></td>`;
+          const className = status.closeLow ? "hit" : "safe";
+          const tip = `${date} ${index.name} · 收盘 ${px(rows[idx].close)}（前 2 日低 ${px(status.closePrior)}）· 最低 ${px(rows[idx].low)}（前 2 日低 ${px(status.lowPrior)}）`;
+          return `<td class="${className}${selectedClass}" data-date="${date}" title="${esc(tip)}">${status.closeLow ? "↓" : ""}</td>`;
+        }).join("");
+        return `<tr><th scope="row" class="name">${index.short}</th>${cells}</tr>`;
+      }).join("");
+      table.innerHTML = head + `<tbody>${body}</tbody>`;
+    }
+
+    function renderDetail() {
+      const body = $("detail-body");
+      const idx = state.dates.indexOf(state.selected);
+      if (idx < 0) { body.innerHTML = ""; return; }
+      $("detail-sub").textContent = `${state.selected} ${weekdayOf(state.selected)} · 按收盘价与最低价两种口径`;
+      body.innerHTML = INDICES.map((index) => {
+        const rows = state.rows[index.key];
+        const row = rows[idx];
+        const prevClose = idx > 0 ? rows[idx - 1].close : null;
+        const pct = prevClose ? ((row.close - prevClose) / prevClose) * 100 : null;
+        const pctCell = pct == null ? "—" : `<span class="${pct >= 0 ? "up" : "down"}">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</span>`;
+        const status = lowStatus(rows, idx);
+        if (!status) return `<tr><th>${index.name}</th><td>${px(row.close)}</td><td>${pctCell}</td><td colspan="5">数据不足，无法判断 3 日新低</td></tr>`;
+        return `<tr>
+          <th>${index.name}</th>
+          <td>${px(row.close)}</td>
+          <td>${pctCell}</td>
+          <td>${px(status.closePrior)}</td>
+          <td>${verdict(status.closeLow)}</td>
+          <td>${px(row.low)}</td>
+          <td>${px(status.lowPrior)}</td>
+          <td>${verdict(status.lowestLow)}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    function render() {
+      renderStatus();
+      renderDateSelect();
+      renderCards();
+      renderMatrix();
+      renderDetail();
+    }
+
+    function selectDate(date) {
+      if (!state.dates.includes(date)) return;
+      state.selected = date;
+      renderDateSelect();
+      renderCards();
+      renderMatrix();
+      renderDetail();
+      renderStatus();
+    }
+
+    function moveDay(step) {
+      const idx = state.dates.indexOf(state.selected);
+      if (idx < 0) return;
+      const next = idx + step;
+      if (next < 0 || next >= state.dates.length) return;
+      selectDate(state.dates[next]);
+    }
+
+    function renderPlaceholder() {
+      if (state.dates.length) return;
+      $("cards").innerHTML = `<div class="loading-box">${state.error ? esc(state.error) + "。可点击「刷新」重试。" : "正在获取 4 个指数的日线行情…"}</div>`;
+      $("matrix").innerHTML = "";
+      $("detail-body").innerHTML = "";
+    }
+
+    async function loadData() {
+      if (state.loading) return;
+      state.loading = true;
+      const button = $("refresh-btn");
+      button.disabled = true;
+      button.textContent = "刷新中…";
+      try {
+        const results = [];
+        for (const index of INDICES) results.push(await fetchIndexWithRetry(index));
+        const maps = results.map((rows) => new Map(rows.map((row) => [row.date, row])));
+        const dates = [...new Set(results[0].map((row) => row.date))].filter((date) => maps.every((map) => map.has(date))).sort();
+        if (dates.length < 3) throw new Error("可用交易日不足，无法计算 3 日新低");
+        const rows = {};
+        INDICES.forEach((index, i) => { rows[index.key] = dates.map((date) => maps[i].get(date)); });
+        state.rows = rows;
+        state.dates = dates;
+        if (!state.selected || !dates.includes(state.selected)) state.selected = dates[dates.length - 1];
+        state.error = "";
+        state.updated = new Date();
+        render();
+      } catch (error) {
+        state.error = error.name === "AbortError" ? "行情请求超时，请稍后重试" : (error.message || "行情获取失败");
+        renderStatus();
+        renderPlaceholder();
+      } finally {
+        state.loading = false;
+        button.disabled = false;
+        button.textContent = "刷新";
+        schedule();
+      }
+    }
+
+    function schedule() {
+      clearTimeout(state.timer);
+      const now = shanghaiNow();
+      const latest = state.dates[state.dates.length - 1];
+      const live = latest === now.date && inTradingSession(now);
+      state.timer = setTimeout(loadData, live ? LIVE_INTERVAL : IDLE_INTERVAL);
+    }
+
+    $("date-select").addEventListener("change", (event) => selectDate(event.target.value));
+    $("prev-day").addEventListener("click", () => moveDay(-1));
+    $("next-day").addEventListener("click", () => moveDay(1));
+    $("latest-btn").addEventListener("click", () => selectDate(state.dates[state.dates.length - 1]));
+    $("refresh-btn").addEventListener("click", () => loadData());
+    $("matrix").addEventListener("click", (event) => {
+      const cell = event.target.closest("td[data-date]");
+      if (cell) selectDate(cell.dataset.date);
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        clearTimeout(state.timer);
+        return;
+      }
+      const now = shanghaiNow();
+      const latest = state.dates[state.dates.length - 1];
+      const interval = latest === now.date && inTradingSession(now) ? LIVE_INTERVAL : IDLE_INTERVAL;
+      const stale = !state.updated || Date.now() - state.updated.getTime() > interval;
+      if (stale) loadData();
+      else schedule();
+    });
+
+    loadData();
+  </script>
+</body>
+</html>
