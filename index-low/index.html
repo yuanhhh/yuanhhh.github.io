@@ -187,23 +187,23 @@
         </div>
       </section>
 
-      <p class="note">数据来源：东方财富指数日 K 线（000001 上证指数、399001 深证成指、399006 创业板指、000680 科创综指）。盘中为最新价快照，行情可能延迟，仅供参考。</p>
+      <p class="note">数据来源：腾讯财经指数日 K 线（000001 上证指数、399001 深证成指、399006 创业板指、000680 科创综指）。盘中为最新价快照，行情可能延迟，仅供参考。</p>
     </main>
     <footer>© Yuanhui</footer>
   </div>
 
   <script>
-    const API = "https://push2his.eastmoney.com/api/qt/stock/kline/get";
-    const UT = "7eea3edcaed734bea9cbfc24409ed989";
+    const API = "https://web.ifzq.gtimg.cn/appstock/app/kline/kline";
     const INDICES = [
-      { key: "sh", name: "上证指数", short: "上证", code: "000001.SH", secid: "1.000001" },
-      { key: "sz", name: "深证成指", short: "深成", code: "399001.SZ", secid: "0.399001" },
-      { key: "cyb", name: "创业板指", short: "创业板", code: "399006.SZ", secid: "0.399006" },
-      { key: "kc", name: "科创综指", short: "科创综", code: "000680.SH", secid: "1.000680" }
+      { key: "sh", name: "上证指数", short: "上证", code: "000001.SH", symbol: "sh000001" },
+      { key: "sz", name: "深证成指", short: "深成", code: "399001.SZ", symbol: "sz399001" },
+      { key: "cyb", name: "创业板指", short: "创业板", code: "399006.SZ", symbol: "sz399006" },
+      { key: "kc", name: "科创综指", short: "科创综", code: "000680.SH", symbol: "sh000680" }
     ];
     const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
     const MATRIX_DAYS = 30;
     const LIVE_INTERVAL = 30000;
+    const RETRY_INTERVAL = 60000;
     const state = { rows: {}, dates: [], selected: "", loading: false, error: "", updated: null, timer: null };
 
     const $ = (id) => document.getElementById(id);
@@ -230,28 +230,36 @@
       return WEEKDAYS[new Date(date + "T00:00:00Z").getUTCDay()];
     }
 
-    function beginParam() {
-      const date = new Date(Date.now() - 150 * 86400000);
-      return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(date).replace(/-/g, "");
-    }
-
     async function fetchIndex(index) {
       const params = new URLSearchParams({
-        secid: index.secid, klt: "101", fqt: "0", beg: beginParam(), end: "20500101",
-        fields1: "f1,f2,f3,f4,f5,f6", fields2: "f51,f52,f53,f54,f55,f56,f57", ut: UT, _: String(Date.now())
+        param: `${index.symbol},day,,,110`, _: String(Date.now())
       });
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 15000);
       try {
         const res = await fetch(`${API}?${params}`, { cache: "no-store", signal: controller.signal });
-        if (!res.ok) throw new Error(`${index.name} 行情接口返回 ${res.status}`);
+        if (!res.ok) throw new Error(`行情接口返回 ${res.status}`);
         const json = await res.json();
-        const data = json && json.data;
-        if (!data || !Array.isArray(data.klines) || !data.klines.length) throw new Error(`${index.name} 暂无行情数据`);
-        return data.klines.map((line) => {
-          const parts = String(line).split(",");
-          return { date: parts[0], open: +parts[1], close: +parts[2], high: +parts[3], low: +parts[4] };
-        }).filter((row) => row.date && Number.isFinite(row.close) && Number.isFinite(row.low));
+        const data = json && json.code === 0 && json.data && json.data[index.symbol];
+        if (!data || !Array.isArray(data.day)) throw new Error("暂无日线行情数据");
+        const rows = data.day.filter((row) => Array.isArray(row) && row.length >= 5).map((row) => ({
+          date: row[0], open: Number(row[1]), close: Number(row[2]), high: Number(row[3]), low: Number(row[4])
+        })).filter((row) => /^\d{4}-\d{2}-\d{2}$/.test(row.date) && Number.isFinite(row.close) && row.close > 0 && Number.isFinite(row.low) && row.low > 0)
+          .sort((a, b) => a.date.localeCompare(b.date));
+        if (rows.length < 3) throw new Error("可用日线数据不足");
+
+        const now = shanghaiNow();
+        const quote = data.qt && data.qt[index.symbol];
+        const quoteDate = Array.isArray(quote) && typeof quote[30] === "string" && /^\d{14}$/.test(quote[30]) ?
+          `${quote[30].slice(0, 4)}-${quote[30].slice(4, 6)}-${quote[30].slice(6, 8)}` : "";
+        const last = rows[rows.length - 1];
+        if (inTradingSession(now) && last.date === now.date && quoteDate === now.date) {
+          const close = Number(quote[3]), high = Number(quote[33]), low = Number(quote[34]);
+          if (Number.isFinite(close) && Number.isFinite(high) && Number.isFinite(low) && low > 0 && low <= close && close <= high) {
+            last.close = close; last.high = high; last.low = low;
+          }
+        }
+        return rows;
       } finally {
         clearTimeout(timeout);
       }
@@ -264,11 +272,12 @@
           return await fetchIndex(index);
         } catch (error) {
           lastError = error;
-          if (error.name === "AbortError" && attempt === 2) break;
-          await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+          if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
         }
       }
-      throw lastError;
+      const reason = lastError.name === "AbortError" ? "请求超时" :
+        lastError.name === "TypeError" ? "网络连接失败" : (lastError.message || "行情获取失败");
+      throw new Error(`${index.name}：${reason}，请稍后重试`);
     }
 
     function lowStatus(rows, idx) {
@@ -305,7 +314,7 @@
       const dot = $("live-dot");
       if (state.error) {
         dot.className = "dot-live error";
-        el.innerHTML = `<b>${esc(state.error)}</b>${state.updated ? ` · 上次更新 ${lastClock()}` : ""}`;
+        el.innerHTML = `<b>${esc(state.error)}</b>${state.updated ? ` · 上次更新 ${lastClock()}` : ""} · 1 分钟后自动重试`;
         return;
       }
       if (!state.dates.length) {
@@ -316,8 +325,9 @@
       const now = shanghaiNow();
       const latest = state.dates[state.dates.length - 1];
       let label, interval;
-      if (latest === now.date && inTradingSession(now)) {
-        label = "盘中实时"; interval = "每 30 秒自动刷新"; dot.className = "dot-live live";
+      if (inTradingSession(now)) {
+        label = latest === now.date ? "盘中实时" : "等待今日行情";
+        interval = "每 30 秒自动刷新"; dot.className = latest === now.date ? "dot-live live" : "dot-live";
       } else if (latest === now.date) {
         label = "今日已收盘"; interval = "已停止自动刷新"; dot.className = "dot-live closed";
       } else {
@@ -457,8 +467,7 @@
       button.disabled = true;
       button.textContent = "刷新中…";
       try {
-        const results = [];
-        for (const index of INDICES) results.push(await fetchIndexWithRetry(index));
+        const results = await Promise.all(INDICES.map(fetchIndexWithRetry));
         const maps = results.map((rows) => new Map(rows.map((row) => [row.date, row])));
         const dates = [...new Set(results[0].map((row) => row.date))].filter((date) => maps.every((map) => map.has(date))).sort();
         if (dates.length < 3) throw new Error("可用交易日不足，无法计算 3 日新低");
@@ -499,9 +508,8 @@
     function schedule() {
       clearTimeout(state.timer);
       const now = shanghaiNow();
-      const latest = state.dates[state.dates.length - 1];
-      const live = latest === now.date && inTradingSession(now);
-      state.timer = setTimeout(loadData, live ? LIVE_INTERVAL : nextSessionDelay(now));
+      const delay = state.error ? RETRY_INTERVAL : inTradingSession(now) ? LIVE_INTERVAL : nextSessionDelay(now);
+      state.timer = setTimeout(loadData, delay);
     }
 
     $("date-select").addEventListener("change", (event) => selectDate(event.target.value));
@@ -521,9 +529,7 @@
       }
       if (!state.updated) { loadData(); return; }
       const now = shanghaiNow();
-      const latest = state.dates[state.dates.length - 1];
-      const live = latest === now.date && inTradingSession(now);
-      if (live && Date.now() - state.updated.getTime() > LIVE_INTERVAL) loadData();
+      if (state.error || (inTradingSession(now) && Date.now() - state.updated.getTime() > LIVE_INTERVAL)) loadData();
       else schedule();
     });
 
